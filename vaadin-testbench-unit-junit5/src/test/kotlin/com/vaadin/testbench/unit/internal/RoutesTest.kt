@@ -30,6 +30,12 @@ import com.vaadin.flow.server.VaadinContext
 import com.vaadin.flow.server.startup.ApplicationRouteRegistry
 import com.vaadin.testbench.unit.mocks.MockVaadinHelper
 import com.vaadin.testbench.unit.viewscan.byannotatedclass.ViewPackagesTestView
+import java.net.URLClassLoader
+import java.nio.file.Files
+import java.nio.file.Path
+import javax.tools.ToolProvider
+import kotlin.io.path.createDirectories
+import kotlin.io.path.writeText
 import kotlin.test.expect
 
 
@@ -114,4 +120,83 @@ fun DynaNodeGroup.routesTestBatch() {
         expect(allViews) { merged.routes.toSet() }
         expect(allErrorRoutes) { merged.errorRoutes.toSet() }
     }
+
+    test("views only the context class loader sees are discovered through it without being initialized") {
+        val classes: Path = Files.createTempDirectory("routes-fixture")
+        try {
+            URLClassLoader(arrayOf(compileContextLoaderFixture(classes).toUri().toURL()),
+                    Routes::class.java.classLoader).use { fixture ->
+                // FixtureView's static initializer throws, so this fails if a
+                // discovered class is initialized
+                val routes: Routes = withContextClassLoader(fixture) {
+                    Routes().autoDiscoverViews(contextLoaderPackage)
+                }
+                expect(setOf(fixture.loadClass("$contextLoaderPackage.FixtureView"))) {
+                    routes.routes.toSet()
+                }
+                // FixtureNotFound implements HasErrorParameter only through
+                // its superclass, and replaces MockRouteNotFoundError
+                expect(setOf(fixture.loadClass("$contextLoaderPackage.FixtureNotFound"),
+                        MockInternalSeverError::class.java)) {
+                    routes.errorRoutes.toSet()
+                }
+            }
+        } finally {
+            classes.toFile().deleteRecursively()
+        }
+    }
+
+    test("without a context class loader, views are loaded by the class loader of Routes") {
+        val routes: Routes = withContextClassLoader(null) {
+            Routes().autoDiscoverViews("com.example.base")
+        }
+        expect(true) { routes.routes.contains(HelloWorldView::class.java) }
+        expect(true) { routes.errorRoutes.contains(ErrorView::class.java) }
+    }
+}
+
+private const val contextLoaderPackage = "com.vaadin.testbench.unit.dontscan.contextloader"
+
+private fun <T> withContextClassLoader(loader: ClassLoader?, block: () -> T): T {
+    val thread = Thread.currentThread()
+    val original = thread.contextClassLoader
+    thread.contextClassLoader = loader
+    try {
+        return block()
+    } finally {
+        thread.contextClassLoader = original
+    }
+}
+
+/**
+ * Compiles a route view and an error view into a package that only a class
+ * loader over the returned directory can see.
+ */
+private fun compileContextLoaderFixture(classes: Path): Path {
+    val sources = classes.resolve("src").createDirectories()
+    val out = classes.resolve("out").createDirectories()
+    val fixtureSources = mapOf("FixtureView" to """
+        @com.vaadin.flow.router.Route("context-loader-fixture")
+        @com.vaadin.flow.component.Tag("div")
+        public class FixtureView extends com.vaadin.flow.component.Component {
+            static {
+                if (Boolean.TRUE) {
+                    throw new IllegalStateException("FixtureView must not be initialized");
+                }
+            }
+        }
+    """, "FixtureNotFound" to """
+        public class FixtureNotFound extends com.vaadin.flow.router.RouteNotFoundError {
+        }
+    """)
+    val files = fixtureSources.map { (name, source) ->
+        sources.resolve("$name.java").apply {
+            writeText("package $contextLoaderPackage;\n" + source.trimIndent())
+        }.toString()
+    }
+    val args = listOf("-d", out.toString(), "-cp", System.getProperty("java.class.path")) + files
+    expect(0, "Compiling the fixture failed") {
+        ToolProvider.getSystemJavaCompiler().run(null, null, null, *args.toTypedArray())
+    }
+    return out
 }
