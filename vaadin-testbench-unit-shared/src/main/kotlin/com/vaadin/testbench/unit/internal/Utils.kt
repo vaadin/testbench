@@ -163,6 +163,7 @@ internal fun findClassOrThrow(className: String): Class<*>{
     }
     return clazz
 }
+
 /**
  * Loads a class found by a classpath scan without initializing it, through the
  * thread context class loader and then the class loader of TestBench UI unit
@@ -174,6 +175,9 @@ internal fun findClassOrThrow(className: String): Class<*>{
  */
 internal fun <T> loadClass(className: String, superType: Class<T>): Class<out T> {
     var clazz: Class<*>? = null
+    // kept so that a class the context class loader found but could not link
+    // is not reported only as missing
+    var contextLoaderLinkageError: LinkageError? = null
     val contextClassLoader: ClassLoader? = Thread.currentThread().contextClassLoader
     if (contextClassLoader != null) {
         try {
@@ -181,16 +185,18 @@ internal fun <T> loadClass(className: String, superType: Class<T>): Class<out T>
         } catch (e: ClassNotFoundException) {
             // fall back to the class loader of TestBench UI unit
         } catch (e: LinkageError) {
-            // fall back to the class loader of TestBench UI unit
+            contextLoaderLinkageError = e
         }
     }
     if (clazz == null) {
+        fun couldNotLoad(cause: Throwable) = IllegalArgumentException("Could not load class $className", cause)
+                .apply { contextLoaderLinkageError?.let { addSuppressed(it) } }
         clazz = try {
             Class.forName(className, false, Routes::class.java.classLoader)
         } catch (e: ClassNotFoundException) {
-            throw IllegalArgumentException("Could not load class $className", e)
+            throw couldNotLoad(e)
         } catch (e: LinkageError) {
-            throw IllegalArgumentException("Could not load class $className", e)
+            throw couldNotLoad(e)
         }
     }
     require(superType.isAssignableFrom(clazz)) {

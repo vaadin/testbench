@@ -30,6 +30,7 @@ import com.vaadin.flow.server.VaadinContext
 import com.vaadin.flow.server.startup.ApplicationRouteRegistry
 import com.vaadin.testbench.unit.mocks.MockVaadinHelper
 import com.vaadin.testbench.unit.viewscan.byannotatedclass.ViewPackagesTestView
+import java.net.URL
 import java.net.URLClassLoader
 import java.nio.file.Files
 import java.nio.file.Path
@@ -146,12 +147,43 @@ fun DynaNodeGroup.routesTestBatch() {
         }
     }
 
+    test("views the context class loader sees are loaded through it rather than the class loader of Routes") {
+        val testClasses = HelloWorldView::class.java.protectionDomain.codeSource.location
+        ChildFirstClassLoader(testClasses, "com.example.base", Routes::class.java.classLoader).use { childFirst ->
+            val routes: Routes = withContextClassLoader(childFirst) {
+                Routes().autoDiscoverViews("com.example.base")
+            }
+            expect(baseViews.map { it.name }.toSet()) { routes.routes.map { it.name }.toSet() }
+            expect(setOf(childFirst)) { routes.routes.map { it.classLoader }.toSet() }
+            expect(childFirst) { routes.errorRoutes.single { it.name == ErrorView::class.java.name }.classLoader }
+        }
+    }
+
     test("without a context class loader, views are loaded by the class loader of Routes") {
         val routes: Routes = withContextClassLoader(null) {
             Routes().autoDiscoverViews("com.example.base")
         }
-        expect(true) { routes.routes.contains(HelloWorldView::class.java) }
-        expect(true) { routes.errorRoutes.contains(ErrorView::class.java) }
+        expect(baseViews) { routes.routes.toSet() }
+        expect(allErrorRoutes) { routes.errorRoutes.toSet() }
+    }
+}
+
+private val baseViews: Set<Class<out Component>> = allViews - ViewPackagesTestView::class.java
+
+/**
+ * Defines the classes of the given package itself, from the given URL, rather
+ * than asking its parent first, so that a class both loaders see is defined by
+ * this one.
+ */
+private class ChildFirstClassLoader(url: URL, private val packageName: String, parent: ClassLoader)
+    : URLClassLoader(arrayOf(url), parent) {
+    override fun loadClass(name: String, resolve: Boolean): Class<*> {
+        if (!name.startsWith("$packageName.")) {
+            return super.loadClass(name, resolve)
+        }
+        synchronized(getClassLoadingLock(name)) {
+            return findLoadedClass(name) ?: findClass(name)
+        }
     }
 }
 
