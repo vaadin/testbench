@@ -435,6 +435,40 @@ public class TestBenchElement implements WrapsElement, WebElement, HasDriver,
         getCommandExecutor().focusElement(this);
     }
 
+    /**
+     * Removes browser focus from this element, or from the focused element
+     * inside it, including elements inside its shadow root.
+     * <p>
+     * This triggers the blur listeners of the element, for example committing a
+     * value with {@code ValueChangeMode.ON_BLUR} or running validation. Waits
+     * for Vaadin before and after the blur, so that server round trips caused
+     * by the blur have finished when this method returns.
+     * <p>
+     * Does nothing if the focus is not on this element or inside it.
+     *
+     * @see #focus()
+     * @see #isFocused()
+     */
+    public void blur() {
+        waitForVaadin();
+        executeScript(
+                """
+                        var element = arguments[0];
+                        var active = document.activeElement;
+                        while (active && active.shadowRoot && active.shadowRoot.activeElement) {
+                          active = active.shadowRoot.activeElement;
+                        }
+                        for (var node = active; node; node = node.parentNode || node.host) {
+                          if (node === element) {
+                            active.blur();
+                            return;
+                          }
+                        }
+                        """,
+                this);
+        waitForVaadin();
+    }
+
     protected static List<TestBenchElement> wrapElements(
             List<WebElement> elements,
             TestBenchCommandExecutor commandExecutor) {
