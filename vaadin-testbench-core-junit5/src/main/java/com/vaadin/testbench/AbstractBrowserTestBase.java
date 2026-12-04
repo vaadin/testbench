@@ -528,7 +528,10 @@ public abstract class AbstractBrowserTestBase
      * Removes browser focus from the focused element of the page, if any,
      * including an element focused inside a shadow root.
      * <p>
-     * Same as calling {@link TestBenchElement#blur()} on the document element.
+     * Calls {@link TestBenchElement#blur()} on the document element, which
+     * blurs the focused element when it is the element itself or anywhere
+     * inside it. Every focused element of the page is inside the document
+     * element, so this blurs whatever is focused.
      */
     public void blur() {
         ((TestBenchElement) executeScript("return document.documentElement"))
