@@ -440,9 +440,9 @@ public class TestBenchElement implements WrapsElement, WebElement, HasDriver,
      * inside it, including elements inside its shadow root.
      * <p>
      * This triggers the blur listeners of the element, for example committing a
-     * value with {@code ValueChangeMode.ON_BLUR} or running validation. Waits
-     * for Vaadin before and after the blur, so that server round trips caused
-     * by the blur have finished when this method returns.
+     * value with {@code ValueChangeMode.ON_BLUR} or running validation. Like
+     * other TestBench commands, the next command waits for Vaadin, so server
+     * round trips caused by the blur have finished before it runs.
      * <p>
      * Does nothing if the focus is not on this element or inside it.
      *
@@ -450,7 +450,6 @@ public class TestBenchElement implements WrapsElement, WebElement, HasDriver,
      * @see #isFocused()
      */
     public void blur() {
-        waitForVaadin();
         executeScript(
                 """
                         var element = arguments[0];
@@ -466,7 +465,6 @@ public class TestBenchElement implements WrapsElement, WebElement, HasDriver,
                         }
                         """,
                 this);
-        waitForVaadin();
     }
 
     protected static List<TestBenchElement> wrapElements(
