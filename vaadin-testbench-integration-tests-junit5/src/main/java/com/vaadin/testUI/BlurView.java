@@ -29,18 +29,20 @@ public class BlurView extends Div {
         otherInput.setId("other-input");
         logBlur(otherInput.getElement());
 
-        Input slottedInput = new Input();
-        slottedInput.setId("slotted-input");
-        logBlur(slottedInput.getElement());
-        Div field = new Div(slottedInput);
+        Input childInput = new Input();
+        childInput.setId("child-input");
+        logBlur(childInput.getElement());
+        Div field = new Div(childInput);
         field.setId("field");
 
         Div shadowHost = new Div();
         shadowHost.setId("shadow-host");
+        Element innerHost = new Element("div");
         Element shadowInput = new Element("input");
         shadowInput.setAttribute("id", "shadow-input");
         logBlur(shadowInput);
-        shadowHost.getElement().attachShadow().appendChild(shadowInput);
+        innerHost.attachShadow().appendChild(shadowInput);
+        shadowHost.getElement().attachShadow().appendChild(innerHost);
 
         add(input, otherInput, field, shadowHost, log);
     }

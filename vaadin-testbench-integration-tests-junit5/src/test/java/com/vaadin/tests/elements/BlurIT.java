@@ -43,17 +43,17 @@ public class BlurIT extends AbstractBrowserTB9Test {
     @BrowserTest
     public void blur_focusOnChild_blursFocusedChild() {
         TestBenchElement field = $("div").id("field");
-        field.$("input").id("slotted-input").focus();
+        field.$("input").id("child-input").focus();
 
         field.blur();
 
-        Assertions.assertEquals("blur slotted-input;", getLog());
+        Assertions.assertEquals("blur child-input;", getLog());
     }
 
     @BrowserTest
-    public void blur_focusInShadowRoot_blursFocusedElementInside() {
+    public void blur_focusInNestedShadowRoot_blursFocusedElementInside() {
         TestBenchElement host = $("div").id("shadow-host");
-        host.$("input").id("shadow-input").focus();
+        host.$("div").first().$("input").id("shadow-input").focus();
 
         host.blur();
 
