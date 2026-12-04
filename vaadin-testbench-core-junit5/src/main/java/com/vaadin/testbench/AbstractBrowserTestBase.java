@@ -525,12 +525,17 @@ public abstract class AbstractBrowserTestBase
     }
 
     /**
-     * Calls the {@code blur()} function on the current active element of the
-     * page, if any.
+     * Removes browser focus from the focused element of the page, if any,
+     * including an element focused inside a shadow root.
+     * <p>
+     * Calls {@link TestBenchElement#blur()} on the document element, which
+     * blurs the focused element when it is the element itself or anywhere
+     * inside it. Every focused element of the page is inside the document
+     * element, so this blurs whatever is focused.
      */
     public void blur() {
-        executeScript(
-                "!!document.activeElement ? document.activeElement.blur() : 0");
+        ((TestBenchElement) executeScript("return document.documentElement"))
+                .blur();
     }
 
     private static class LazyDndSimulationLoad {
