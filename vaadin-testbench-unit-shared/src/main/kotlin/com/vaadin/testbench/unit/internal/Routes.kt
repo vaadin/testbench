@@ -75,16 +75,17 @@ data class Routes(
      */
     @JvmOverloads
     fun autoDiscoverViews(vararg packageNames: String? = arrayOf()): Routes = apply {
-        val classGraph: ClassGraph = ClassGraph().enableClassInfo()
+        val classGraph: ClassGraph = ClassGraph().enableClasspath()
+                .enableNonSystemModules().enableClassInfo()
                 .enableAnnotationInfo()
                 .acceptPackages(*(packageNames.map { it ?: "" }.toTypedArray()))
 
         classGraph.scan().use { scanResult: ScanResult ->
             scanResult.getClassesWithAnnotation(Route::class.java.name).mapTo(routes) { info: ClassInfo ->
-                scanResult.loadClass(info.name, Component::class.java, false)
+                loadClass(info.name, Component::class.java)
             }
-            scanResult.getClassesImplementing(HasErrorParameter::class.java.name).mapTo(errorRoutes) { info: ClassInfo ->
-                scanResult.loadClass(info.name, HasErrorParameter::class.java, false)
+            scanResult.getAllClassesImplementing(HasErrorParameter::class.java.name).mapTo(errorRoutes) { info: ClassInfo ->
+                loadClass(info.name, HasErrorParameter::class.java)
             }
         }
 
