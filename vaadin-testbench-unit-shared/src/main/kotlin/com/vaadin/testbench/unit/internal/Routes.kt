@@ -81,10 +81,10 @@ data class Routes(
 
         classGraph.scan().use { scanResult: ScanResult ->
             scanResult.getClassesWithAnnotation(Route::class.java.name).mapTo(routes) { info: ClassInfo ->
-                scanResult.loadClass(info.name, Component::class.java, false)
+                loadClass(info.name, Component::class.java)
             }
             scanResult.getClassesImplementing(HasErrorParameter::class.java.name).mapTo(errorRoutes) { info: ClassInfo ->
-                scanResult.loadClass(info.name, HasErrorParameter::class.java, false)
+                loadClass(info.name, HasErrorParameter::class.java)
             }
         }
 
