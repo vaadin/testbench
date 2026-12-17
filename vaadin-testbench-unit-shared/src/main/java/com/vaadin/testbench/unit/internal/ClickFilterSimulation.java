@@ -12,8 +12,9 @@ import com.vaadin.flow.component.ClickNotifier.ClickFiltersJs;
 import com.vaadin.flow.dom.DomEventFilter;
 
 /**
- * Simulates the click filters of {@code ClickNotifier}, used by its single
- * click and double click listeners.
+ * Simulates the click filters that {@code ClickNotifier} declared for its
+ * single click and double click listeners before they used the built-in
+ * filters, see {@link BuiltInFilterSimulation}.
  * <p>
  * For internal use only.
  */
@@ -26,9 +27,7 @@ final class ClickFilterSimulation extends DeclaredFunctionSimulation
 
     @Override
     public DomEventFilter isClickCountBetween(int min, int max) {
-        // event.detail >= min && event.detail <= max, where a comparison with
-        // undefined is false
-        return answer(event().property("detail") instanceof Double detail
-                && detail >= min && detail <= max);
+        return answer(
+                BuiltInFilterSimulation.isClickCountBetween(event(), min, max));
     }
 }

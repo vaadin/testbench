@@ -10,18 +10,19 @@ package com.vaadin.testbench.unit.internal;
 
 import com.vaadin.flow.dom.DomEventData;
 import com.vaadin.flow.dom.DomEventFilter;
+import com.vaadin.flow.js.JsCall;
 
 /**
  * A Java simulation of a JavaScript function that a {@code @JsDefinition}
  * interface declares as a filter or as event data of a DOM event listener,
  * which the browser runs when the event occurs.
  * <p>
- * A simulation implements the definition interface and runs the declared
- * function against one {@link ClientDomEvent}. The methods of the interface
- * return the {@link DomEventFilter} or {@link DomEventData} that the server
- * registers, not the value the function returns in the browser, so a method
- * hands that value to {@link #answer(Object)} instead and returns what it
- * returns:
+ * A simulation usually implements the definition interface and runs the
+ * declared function against one {@link ClientDomEvent}. The methods of the
+ * interface return the {@link DomEventFilter} or {@link DomEventData} that the
+ * server registers, not the value the function returns in the browser, so a
+ * method hands that value to {@link #answer(Object)} instead and returns what
+ * it returns:
  *
  * <pre>
  * public DomEventFilter isButton(int button) {
@@ -56,6 +57,23 @@ abstract class DeclaredFunctionSimulation {
      */
     protected final ClientDomEvent event() {
         return event;
+    }
+
+    /**
+     * Runs the given call of the declared function on this simulation.
+     * <p>
+     * By default, the call is run on this simulation as an implementation of
+     * its definition interface. A simulation of an interface it cannot
+     * implement overrides this to dispatch the call itself.
+     *
+     * @param call
+     *            the call of the declared function, not {@code null}
+     * @return {@code true} if the call was simulated, {@code false} if this
+     *         simulation does not support the called function
+     */
+    boolean simulate(JsCall call) {
+        call.invokeOn(this);
+        return true;
     }
 
     /**

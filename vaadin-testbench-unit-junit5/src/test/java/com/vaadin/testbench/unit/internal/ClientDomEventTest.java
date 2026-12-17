@@ -12,10 +12,13 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import tools.jackson.databind.JsonNode;
 
 import com.vaadin.flow.component.ClickNotifier;
@@ -252,10 +255,45 @@ class ClientDomEventTest {
         assertEquals(code, eventData().get("event.code").asString());
     }
 
-    @Test
-    void dispatch_unknownDeclaredFilter_notNotifiedAndIsDefaultPreventedThrows() {
-        element.addEventListener("click", fired::add).setFilterExpression(
-                JsSnippets.of(CustomFilterJs.class).custom());
+    static Stream<Arguments> builtInFilters() {
+        return Stream.of(Arguments.of(DomEventFilter.isPrimaryButton(), true),
+                Arguments.of(DomEventFilter.isButton(2), false),
+                Arguments.of(DomEventFilter.isKey("Escape", "Enter"), true),
+                Arguments.of(DomEventFilter.isKey("Escape"), false),
+                Arguments.of(DomEventFilter.isCode("NumpadEnter"), true),
+                Arguments.of(DomEventFilter.isCode("Enter"), false),
+                Arguments.of(DomEventFilter.isClickCountBetween(2, 3), true),
+                Arguments.of(DomEventFilter.isClickCountBetween(0, 1), false));
+    }
+
+    @ParameterizedTest
+    @MethodSource("builtInFilters")
+    void dispatch_builtInFilter_matchesEvent(DomEventFilter filter,
+            boolean matches) {
+        element.addEventListener("click", fired::add)
+                .setFilterExpression(filter).preventDefault();
+
+        ClientDomEvent event = ClientDomEvent.dispatch(element, "click",
+                Map.of("button", 0, "key", "Enter", "code", "NumpadEnter",
+                        "detail", 2));
+        event.fire();
+
+        assertEquals(matches, fired.size() == 1);
+        assertEquals(matches, event.isDefaultPrevented());
+    }
+
+    static Stream<DomEventFilter> unknownDeclaredFilters() {
+        return Stream.of(JsSnippets.of(CustomFilterJs.class).custom(),
+                // The composed path of the event is not simulated
+                DomEventFilter.isTargetSelf());
+    }
+
+    @ParameterizedTest
+    @MethodSource("unknownDeclaredFilters")
+    void dispatch_unknownDeclaredFilter_notNotifiedAndIsDefaultPreventedThrows(
+            DomEventFilter filter) {
+        element.addEventListener("click", fired::add)
+                .setFilterExpression(filter);
 
         ClientDomEvent event = ClientDomEvent.dispatch(element, "click", EVENT);
         event.fire();

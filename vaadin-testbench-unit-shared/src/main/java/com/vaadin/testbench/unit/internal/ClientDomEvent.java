@@ -72,7 +72,9 @@ public final class ClientDomEvent {
      */
     private static final Map<Class<?>, Function<ClientDomEvent, DeclaredFunctionSimulation>> SIMULATIONS = Map
             .of(ShortcutFilterJs.class, KeydownFilterSimulation::new,
-                    ClickFiltersJs.class, ClickFilterSimulation::new);
+                    ClickFiltersJs.class, ClickFilterSimulation::new,
+                    BuiltInFilterSimulation.DEFINITION_TYPE,
+                    BuiltInFilterSimulation::new);
 
     /**
      * The properties of the event object that report a modifier, by the name
@@ -233,11 +235,10 @@ public final class ClientDomEvent {
         JsCall call = snippet.call();
         Function<ClientDomEvent, DeclaredFunctionSimulation> simulationFactory = SIMULATIONS
                 .get(call.definitionType());
+        DeclaredFunctionSimulation simulation = simulationFactory == null ? null
+                : simulationFactory.apply(this);
         Object value;
-        if (simulationFactory != null) {
-            DeclaredFunctionSimulation simulation = simulationFactory
-                    .apply(this);
-            call.invokeOn(simulation);
+        if (simulation != null && simulation.simulate(call)) {
             value = simulation.value();
         } else if (snippet.filter()) {
             // The declared body may prevent the default action, also through
