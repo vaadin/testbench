@@ -21,7 +21,7 @@ import com.vaadin.flow.js.JsCall;
  * <p>
  * The interface that declares them is not accessible outside of Flow, so the
  * call is dispatched on its method name rather than run on an implementation.
- * Only the filters that read properties of the event are simulated; the ones
+ * Only the filters that read properties of the event are simulated. The filters
  * that inspect the composed path of the event are not, as only the element the
  * event is dispatched on is simulated.
  * <p>
@@ -67,9 +67,8 @@ final class BuiltInFilterSimulation extends DeclaredFunctionSimulation {
 
     /**
      * Gets whether the click count of the event, its {@code detail}, is within
-     * the given range, as {@code event.detail >= min
-     * && event.detail <= max} tells it: a comparison with an undefined
-     * {@code detail} is false.
+     * the given range. Like {@code event.detail >= min && event.detail <= max}
+     * in the browser, it is {@code false} when {@code detail} is undefined.
      *
      * @param event
      *            the event, not {@code null}
