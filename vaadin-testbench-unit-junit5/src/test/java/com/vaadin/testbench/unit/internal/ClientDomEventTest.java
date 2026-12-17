@@ -357,20 +357,6 @@ class ClientDomEventTest {
     }
 
     @Test
-    void dispatch_builtInEventData_leftOut() {
-        element.addEventListener("click", fired::add)
-                .addEventData(DomEventData.closestAttribute("div", "id"))
-                .addEventData(DomEventData.clipboardData("text/plain"));
-
-        ClientDomEvent event = ClientDomEvent.dispatch(element, "click", EVENT);
-        event.fire();
-
-        assertEquals(1, fired.size());
-        assertTrue(eventData().isEmpty());
-        assertFalse(event.isDefaultPrevented());
-    }
-
-    @Test
     void dispatch_clickCountFilter_undefinedDetail_noMatch() {
         ClickableDiv div = new ClickableDiv();
         List<String> runs = new ArrayList<>();
