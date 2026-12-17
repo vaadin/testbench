@@ -16,6 +16,7 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.JsonNode;
 
 import com.vaadin.flow.component.ClickNotifier;
@@ -308,6 +309,65 @@ class ClientDomEventTest {
                 Map.of("button", 0, "detail", detail)).fire();
 
         assertEquals(expected.isEmpty() ? List.of() : List.of(expected), runs);
+    }
+
+    @Test
+    void dispatch_builtInFilters_onlyMatchingListenerRuns() {
+        List<String> runs = new ArrayList<>();
+        element.addEventListener("keydown", event -> runs.add("button"))
+                .setFilterExpression(DomEventFilter.isButton(1));
+        element.addEventListener("keydown", event -> runs.add("otherButton"))
+                .setFilterExpression(DomEventFilter.isPrimaryButton());
+        element.addEventListener("keydown", event -> runs.add("key"))
+                .setFilterExpression(DomEventFilter.isKey("Escape", "Enter"));
+        element.addEventListener("keydown", event -> runs.add("otherKey"))
+                .setFilterExpression(DomEventFilter.isKey("a"));
+        element.addEventListener("keydown", event -> runs.add("code"))
+                .setFilterExpression(DomEventFilter.isCode("Enter"));
+        element.addEventListener("keydown", event -> runs.add("otherCode"))
+                .setFilterExpression(DomEventFilter.isCode("KeyA"));
+        element.addEventListener("keydown", event -> runs.add("self"))
+                .setFilterExpression(DomEventFilter.isTargetSelf());
+
+        ClientDomEvent event = ClientDomEvent.dispatch(element, "keydown",
+                Map.of("button", 1, "key", "Enter", "code", "Enter"));
+        event.fire();
+
+        assertEquals(List.of("button", "key", "code", "self"), runs);
+        assertFalse(event.isDefaultPrevented());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "isTargetMatching", "isOutsideEditableField" })
+    void dispatch_unsimulatedBuiltInFilter_notNotifiedAndIsDefaultPreventedThrows(
+            String method) {
+        DomEventFilter filter = "isTargetMatching".equals(method)
+                ? DomEventFilter.isTargetMatching("div")
+                : DomEventFilter.isOutsideEditableField();
+        element.addEventListener("click", fired::add)
+                .setFilterExpression(filter);
+
+        ClientDomEvent event = ClientDomEvent.dispatch(element, "click", EVENT);
+        event.fire();
+
+        assertTrue(fired.isEmpty());
+        IllegalStateException e = assertThrows(IllegalStateException.class,
+                event::isDefaultPrevented);
+        assertTrue(e.getMessage().contains(method + "()"), e.getMessage());
+    }
+
+    @Test
+    void dispatch_builtInEventData_leftOut() {
+        element.addEventListener("click", fired::add)
+                .addEventData(DomEventData.closestAttribute("div", "id"))
+                .addEventData(DomEventData.clipboardData("text/plain"));
+
+        ClientDomEvent event = ClientDomEvent.dispatch(element, "click", EVENT);
+        event.fire();
+
+        assertEquals(1, fired.size());
+        assertTrue(eventData().isEmpty());
+        assertFalse(event.isDefaultPrevented());
     }
 
     @Test
