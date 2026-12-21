@@ -30,6 +30,13 @@ import com.vaadin.flow.server.VaadinContext
 import com.vaadin.flow.server.startup.ApplicationRouteRegistry
 import com.vaadin.testbench.unit.mocks.MockVaadinHelper
 import com.vaadin.testbench.unit.viewscan.byannotatedclass.ViewPackagesTestView
+import java.net.URL
+import java.net.URLClassLoader
+import java.nio.file.Files
+import java.nio.file.Path
+import javax.tools.ToolProvider
+import kotlin.io.path.createDirectories
+import kotlin.io.path.writeText
 import kotlin.test.expect
 
 
@@ -114,4 +121,115 @@ fun DynaNodeGroup.routesTestBatch() {
         expect(allViews) { merged.routes.toSet() }
         expect(allErrorRoutes) { merged.errorRoutes.toSet() }
     }
+
+    test("views only the context class loader sees are discovered through it without being initialized") {
+        val classes: Path = Files.createTempDirectory("routes-fixture")
+        try {
+            URLClassLoader(arrayOf(compileContextLoaderFixture(classes).toUri().toURL()),
+                    Routes::class.java.classLoader).use { fixture ->
+                // FixtureView's static initializer throws, so this fails if a
+                // discovered class is initialized
+                val routes: Routes = withContextClassLoader(fixture) {
+                    Routes().autoDiscoverViews(contextLoaderPackage)
+                }
+                expect(setOf(fixture.loadClass("$contextLoaderPackage.FixtureView"))) {
+                    routes.routes.toSet()
+                }
+                // FixtureNotFound implements HasErrorParameter only through
+                // its superclass, and replaces MockRouteNotFoundError.
+                // ClassGraph 4 also reports that external superclass.
+                expect(setOf(fixture.loadClass("$contextLoaderPackage.FixtureNotFound"),
+                        RouteNotFoundError::class.java, MockInternalSeverError::class.java)) {
+                    routes.errorRoutes.toSet()
+                }
+            }
+        } finally {
+            classes.toFile().deleteRecursively()
+        }
+    }
+
+    test("views the context class loader sees are loaded through it rather than the class loader of Routes") {
+        val testClasses = HelloWorldView::class.java.protectionDomain.codeSource.location
+        ChildFirstClassLoader(testClasses, "com.example.base", Routes::class.java.classLoader).use { childFirst ->
+            val routes: Routes = withContextClassLoader(childFirst) {
+                Routes().autoDiscoverViews("com.example.base")
+            }
+            expect(baseViews.map { it.name }.toSet()) { routes.routes.map { it.name }.toSet() }
+            expect(setOf(childFirst)) { routes.routes.map { it.classLoader }.toSet() }
+            expect(childFirst) { routes.errorRoutes.single { it.name == ErrorView::class.java.name }.classLoader }
+        }
+    }
+
+    test("without a context class loader, views are loaded by the class loader of Routes") {
+        val routes: Routes = withContextClassLoader(null) {
+            Routes().autoDiscoverViews("com.example.base")
+        }
+        expect(baseViews) { routes.routes.toSet() }
+        expect(allErrorRoutes) { routes.errorRoutes.toSet() }
+    }
+}
+
+private val baseViews: Set<Class<out Component>> = allViews - ViewPackagesTestView::class.java
+
+/**
+ * Defines the classes of the given package itself, from the given URL, rather
+ * than asking its parent first, so that a class both loaders see is defined by
+ * this one.
+ */
+private class ChildFirstClassLoader(url: URL, private val packageName: String, parent: ClassLoader)
+    : URLClassLoader(arrayOf(url), parent) {
+    override fun loadClass(name: String, resolve: Boolean): Class<*> {
+        if (!name.startsWith("$packageName.")) {
+            return super.loadClass(name, resolve)
+        }
+        synchronized(getClassLoadingLock(name)) {
+            return findLoadedClass(name) ?: findClass(name)
+        }
+    }
+}
+
+private const val contextLoaderPackage = "com.vaadin.testbench.unit.dontscan.contextloader"
+
+private fun <T> withContextClassLoader(loader: ClassLoader?, block: () -> T): T {
+    val thread = Thread.currentThread()
+    val original = thread.contextClassLoader
+    thread.contextClassLoader = loader
+    try {
+        return block()
+    } finally {
+        thread.contextClassLoader = original
+    }
+}
+
+/**
+ * Compiles a route view and an error view into a package that only a class
+ * loader over the returned directory can see.
+ */
+private fun compileContextLoaderFixture(classes: Path): Path {
+    val sources = classes.resolve("src").createDirectories()
+    val out = classes.resolve("out").createDirectories()
+    val fixtureSources = mapOf("FixtureView" to """
+        @com.vaadin.flow.router.Route("context-loader-fixture")
+        @com.vaadin.flow.component.Tag("div")
+        public class FixtureView extends com.vaadin.flow.component.Component {
+            static {
+                if (Boolean.TRUE) {
+                    throw new IllegalStateException("FixtureView must not be initialized");
+                }
+            }
+        }
+    """, "FixtureNotFound" to """
+        public class FixtureNotFound extends com.vaadin.flow.router.RouteNotFoundError {
+        }
+    """)
+    val files = fixtureSources.map { (name, source) ->
+        sources.resolve("$name.java").apply {
+            writeText("package $contextLoaderPackage;\n" + source.trimIndent())
+        }.toString()
+    }
+    val args = listOf("-d", out.toString(), "-cp", System.getProperty("java.class.path")) + files
+    expect(0, "Compiling the fixture failed") {
+        ToolProvider.getSystemJavaCompiler().run(null, null, null, *args.toTypedArray())
+    }
+    return out
 }
