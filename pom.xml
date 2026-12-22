@@ -33,12 +33,12 @@
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
         <Implementation-Version>${project.version}</Implementation-Version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <selenium.version>4.53.0</selenium.version>
+        <selenium.version>4.55.0</selenium.version>
         <maven.compiler.release>21</maven.compiler.release>
         <maven.compiler.source>${maven.compiler.release}</maven.compiler.source>
         <maven.compiler.target>${maven.compiler.release}</maven.compiler.target>
-        <spring.boot.version>4.1.3</spring.boot.version>
-        <vaadin.version>25.4-SNAPSHOT</vaadin.version>
+        <spring.boot.version>4.2.1</spring.boot.version>
+        <vaadin.version>25.5-SNAPSHOT</vaadin.version>
         <flow.version>25.5-SNAPSHOT</flow.version>
         <slf4j.version>2.0.7</slf4j.version>
         <jetty.version>12.1.3</jetty.version>
@@ -103,9 +103,16 @@
     <dependencyManagement>
         <dependencies>
             <dependency>
+                <groupId>org.seleniumhq.selenium</groupId>
+                <artifactId>selenium-bom</artifactId>
+                <version>${selenium.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+            <dependency>
                 <groupId>com.vaadin</groupId>
                 <artifactId>license-checker</artifactId>
-                <version>3.1.4</version>
+                <version>3.1.6</version>
             </dependency>
         </dependencies>
     </dependencyManagement>

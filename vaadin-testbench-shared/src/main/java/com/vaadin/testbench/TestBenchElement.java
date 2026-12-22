@@ -435,6 +435,38 @@ public class TestBenchElement implements WrapsElement, WebElement, HasDriver,
         getCommandExecutor().focusElement(this);
     }
 
+    /**
+     * Removes browser focus from this element, or from the focused element
+     * inside it, including elements inside its shadow root.
+     * <p>
+     * This triggers the blur listeners of the element, for example committing a
+     * value with {@code ValueChangeMode.ON_BLUR} or running validation. Like
+     * other TestBench commands, the next command waits for Vaadin, so server
+     * round trips caused by the blur have finished before it runs.
+     * <p>
+     * Does nothing if the focus is not on this element or inside it.
+     *
+     * @see #focus()
+     * @see #isFocused()
+     */
+    public void blur() {
+        executeScript(
+                """
+                        var element = arguments[0];
+                        var active = document.activeElement;
+                        while (active && active.shadowRoot && active.shadowRoot.activeElement) {
+                          active = active.shadowRoot.activeElement;
+                        }
+                        for (var node = active; node; node = node.parentNode || node.host) {
+                          if (node === element) {
+                            active.blur();
+                            return;
+                          }
+                        }
+                        """,
+                this);
+    }
+
     protected static List<TestBenchElement> wrapElements(
             List<WebElement> elements,
             TestBenchCommandExecutor commandExecutor) {
@@ -580,6 +612,13 @@ public class TestBenchElement implements WrapsElement, WebElement, HasDriver,
      * Intended for methods that use the Selenium Actions API
      * ({@code moveToElement}, {@code doubleClick}, {@code contextClick}), which
      * require the element to be physically within the viewport.
+     * <p>
+     * After scrolling, waits for the browser to render a couple of animation
+     * frames, because components such as {@code vaadin-grid} reposition their
+     * content in a {@code requestAnimationFrame} callback triggered by the
+     * scroll event. Without the wait, the Actions API may read the element
+     * position before it has been updated and throw
+     * {@link org.openqa.selenium.interactions.MoveTargetOutOfBoundsException}.
      */
     private void ensureInteractable() {
         try {
@@ -587,10 +626,31 @@ public class TestBenchElement implements WrapsElement, WebElement, HasDriver,
                 if (!isElementVisibleInViewport()) {
                     scrollIntoView(
                             Map.of("block", "nearest", "inline", "nearest"));
+                    waitForAnimationFrames();
                 }
             }
         } catch (Exception e) {
         }
+    }
+
+    /**
+     * Waits until the browser has rendered two animation frames, so that
+     * {@code requestAnimationFrame} callbacks scheduled by scroll listeners
+     * have run, including any follow-up updates they schedule. Falls back to a
+     * short timeout in case the page does not render frames, e.g. when it is in
+     * a background tab.
+     */
+    private void waitForAnimationFrames() {
+        ((JavascriptExecutor) getDriver()).executeAsyncScript("""
+                var done = arguments[arguments.length - 1];
+                var timeout = setTimeout(done, 200);
+                requestAnimationFrame(function() {
+                  requestAnimationFrame(function() {
+                    clearTimeout(timeout);
+                    done();
+                  });
+                });
+                """);
     }
 
     /**

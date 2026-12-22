@@ -24,6 +24,7 @@ import com.vaadin.flow.component.ClickNotifier.ClickFiltersJs;
 import com.vaadin.flow.component.Key;
 import com.vaadin.flow.component.KeyModifier;
 import com.vaadin.flow.component.ShortcutRegistration.ShortcutFilterJs;
+import com.vaadin.flow.dom.BuiltInDomEventJs;
 import com.vaadin.flow.dom.DomEvent;
 import com.vaadin.flow.dom.Element;
 import com.vaadin.flow.internal.JacksonUtils;
@@ -56,11 +57,13 @@ import com.vaadin.flow.shared.JsonConstants;
  * <p>
  * Filters and event data declared as JavaScript functions of the bundle, rather
  * than as expressions, are run by a {@link DeclaredFunctionSimulation} of the
- * declared function, registered by its {@code @JsDefinition} interface. Event
- * data declared by a function without a simulation is left out, like an
- * unsupported expression. A filter declared by a function without a simulation
- * does not match, and as its body cannot be inspected, whether it prevented the
- * default action cannot be known: {@link #isDefaultPrevented()} fails.
+ * declared function, registered by its {@code @JsDefinition} interface. A
+ * function is unsimulated when it has no simulation, or when its simulation
+ * marks it as unsupported. Event data declared by an unsimulated function is
+ * left out, like an unsupported expression. A filter declared by an unsimulated
+ * function does not match, and as its body cannot be inspected, whether it
+ * prevented the default action cannot be known: {@link #isDefaultPrevented()}
+ * fails.
  * <p>
  * For internal use only.
  */
@@ -72,7 +75,8 @@ public final class ClientDomEvent {
      */
     private static final Map<Class<?>, Function<ClientDomEvent, DeclaredFunctionSimulation>> SIMULATIONS = Map
             .of(ShortcutFilterJs.class, KeydownFilterSimulation::new,
-                    ClickFiltersJs.class, ClickFilterSimulation::new);
+                    BuiltInDomEventJs.class, BuiltInFilterSimulation::new,
+                    ClickFiltersJs.class, BuiltInFilterSimulation::new);
 
     /**
      * The properties of the event object that report a modifier, by the name
@@ -233,11 +237,11 @@ public final class ClientDomEvent {
         JsCall call = snippet.call();
         Function<ClientDomEvent, DeclaredFunctionSimulation> simulationFactory = SIMULATIONS
                 .get(call.definitionType());
+        DeclaredFunctionSimulation simulation = simulationFactory != null
+                ? simulationFactory.apply(this)
+                : null;
         Object value;
-        if (simulationFactory != null) {
-            DeclaredFunctionSimulation simulation = simulationFactory
-                    .apply(this);
-            call.invokeOn(simulation);
+        if (simulation != null && simulation.run(call)) {
             value = simulation.value();
         } else if (snippet.filter()) {
             // The declared body may prevent the default action, also through
